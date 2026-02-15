@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Insert title here</title>
+</head>
+<body>
+	<form onsubmit="return addBookmarkRequest();">
+		<label>즐겨찾기 이름: </label><input type="text" name="name"><br>
+		<label>즐겨찾기 url: </label><input type="text" name="url"><br>
+		<input type="submit"><br>
+	</form>
+	<button onClick="getBookmarkListRequest();">즐겨찾기 목록 가져오기</button>
+	<ol id="bookmark-list">
+	</ol>
+	
+	<div id="update-modal" style="display:none; position:fixed; top:0; width:100%; height:100%; background:rgba(0,0,0,0.5)">
+		<div style="background:white; width:300px;">
+			<h3>즐겨찾기 수정</h3>
+			<input type="hidden" id="edit-index">
+			이름: <input type="text" id = "edit-name"><br>
+			URL: <input type="text" id = "edit-url"><br>
+			<div style="text-align:right;">
+	            <button onclick="submitUpdate()">확인</button>
+	            <button onclick="closeModal()">취소</button>
+        	</div>
+		</div>
+	</div>
+	
+	<script>
+		function addBookmarkRequest(){
+			const name = document.querySelector('input[name=name]').value;
+			const url = document.querySelector('input[name=url]').value;
+			const requestObject = {name:name,url:url};
+			const requestJson = JSON.stringify(requestObject);
+			
+			function onReadyStateChange(event){
+				const currentAjaxRequest = event.currentTarget;
+				
+				if (currentAjaxRequest.readyState === XMLHttpRequest.DONE){
+					if(currentAjaxRequest.status === 200)
+						alert("즐겨찾기가 등록되었습니다.");
+					else
+						console.error('request failed');
+				}
+			}
+			
+			const ajaxRequest = new XMLHttpRequest();
+					
+			ajaxRequest.onreadystatechange = onReadyStateChange;
+			ajaxRequest.open('POST','/bookmark');
+			ajaxRequest.setRequestHeader('Content-Type','application/json');
+			ajaxRequest.send(requestJson);
+				 
+			return false;
+		
+		}
+
+		function getBookmarkListRequest(){
+			function onReadyStateChange(event){
+				const currentAjaxRequest = event.currentTarget;
+				
+				if(currentAjaxRequest.readyState === XMLHttpRequest.DONE){
+					if(currentAjaxRequest.status === 200){
+						const bookmarkListDom = document.querySelector('#bookmark-list');
+						bookmarkListDom.innerHTML = '';
+						
+						const bookmarks = JSON.parse(currentAjaxRequest.responseText);
+						bookmarks.forEach((bookmark, index) =>{
+							const liNode = document.createElement('li');
+							
+							// name
+							const nameText = document.createTextNode(bookmark.name + '-');
+							liNode.appendChild(nameText);
+							
+							// url
+							const aNode = document.createElement('a');
+							aNode.href = bookmark.url;
+							aNode.target = "_blank";
+							aNode.textContent = bookmark.url;
+							liNode.appendChild(aNode);
+							
+							// [수정]
+							const updateBtn = document.createElement('button');
+							updateBtn.textContent = '수정';
+							updateBtn.onclick = () => updateBookmarkRequest(index, bookmark.name, bookmark.url);
+							liNode.appendChild(updateBtn);
+							
+							// [삭제]
+							const deleteBtn = document.createElement('button');
+							deleteBtn.textContent = '삭제';
+							deleteBtn.onclick = () => deleteBookmarkRequest(index);
+							liNode.appendChild(deleteBtn);
+							
+							bookmarkListDom.appendChild(liNode);
+						});
+					}else{
+						console.log('request faild');
+					}
+				}
+			}
+			
+			const ajaxRequest = new XMLHttpRequest;
+			
+			ajaxRequest.onreadystatechange = onReadyStateChange;
+			ajaxRequest.open('GET','/bookmarks');
+			ajaxRequest.send();
+		}
+		
+		// 수정 팝업 열기
+		function updateBookmarkRequest(index, oldName, oldUrl){
+			document.getElementById('edit-index').value= index;
+			document.getElementById('edit-name').value= oldName;
+			document.getElementById('edit-url').value= oldUrl;
+			document.getElementById('update-modal').style.display = 'block';
+		}
+		
+		// 수정 팝업 닫기
+		function closeModal(){
+			document.getElementById('update-modal').style.display = 'none';
+		}
+		
+		// 수정 데이터 서버 전송
+		function submitUpdate(){
+			const index = document.getElementById('edit-index').value;
+			const newName = document.getElementById('edit-name').value;
+			const newUrl = document.getElementById('edit-url').value;
+			
+			if (newName && newUrl){
+				const requestObject = {name:newName, url:newUrl};
+				const requestJson = JSON.stringify(requestObject);
+				
+				const ajaxRequest = new XMLHttpRequest();
+				ajaxRequest.onreadystatechange = function(event){
+					if(event.currentTarget.readyState === XMLHttpRequest.DONE){
+						if(event.currentTarget.status === 200){
+							alert("수정되었습니다.");
+							closeModal();
+							getBookmarkListRequest(); // 목록 새로고침
+						}
+					}
+				};
+				ajaxRequest.open('PUT','/bookmark/'+index);
+				ajaxRequest.setRequestHeader('Content-Type','application/json');
+				ajaxRequest.send(requestJson);
+			}	
+		}
+		
+		function deleteBookmarkRequest(index){
+			if(confirm("즐겨찾기를 삭제하시겠습니까?")){
+				const ajaxRequest = new XMLHttpRequest();
+				ajaxRequest.onreadystatechange = function(event){
+					if(event.currentTarget.readyState === XMLHttpRequest.DONE){
+						if(event.currentTarget.status === 200){
+							alert("삭제되었습니다.");
+							getBookmarkListRequest();
+						}
+					}
+				};
+			ajaxRequest.open('DELETE','/bookmark/'+index);
+			ajaxRequest.send();
+			}
+		}
+		
+	</script>
+</body>
+</html>
